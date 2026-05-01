@@ -16,7 +16,7 @@ from PyQt6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QH
                              QFormLayout, QPushButton, QMessageBox, QInputDialog, QGridLayout, 
                              QTableWidgetItem, QLabel, QLineEdit, QComboBox, QTextEdit, 
                              QSlider, QCheckBox, QSplitter, QSizePolicy, QGroupBox, QTableWidget, 
-                             QStackedWidget, QListWidget, QFileDialog, QTabWidget, QFrame) # <--- QTabWidget added here!
+                             QStackedWidget, QListWidget, QFileDialog, QTabWidget, QFrame, QProgressDialog, QDialog, QProgressBar) # <--- Added QProgressDialog, QDialog, QProgressBar!
 from PyQt6.QtCore import Qt, QTime, QUrl ,QTimer
 from PyQt6.QtGui import QFont, QAction, QDesktopServices 
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
@@ -175,7 +175,7 @@ class CalibrationWindow(QMainWindow):
         self.l_load = QLabel("0.00 N"); self.l_s1 = QLabel("0.0 uE"); self.l_s2 = QLabel("0.0 uE")
         self.l_s3 = QLabel("0.0 uE"); self.l_virt = QLabel("0.00 mm"); self.l_pos = QLabel("0.00 mm")
         
-        style = "font-size: 12pt; font-weight: bold; color: #00ff00; background: black; padding: 2px;"
+        style = "font-size: 14pt; font-weight: bold; color: #00ff00; background: black; padding: 2px;"
         for lbl in [self.l_load, self.l_s1, self.l_s2, self.l_s3, self.l_virt, self.l_pos]: lbl.setStyleSheet(style)
         
         d_lay.addWidget(QLabel("Force:"), 0, 0); d_lay.addWidget(self.l_load, 0, 1)
@@ -330,9 +330,9 @@ class LiveDigitalTwinWindow(QMainWindow):
         self.predict_s3 = QLabel("P3: -- uE (Err: --%)")
         self.lbl_fs_status = QLabel("FS STATUS: WAITING...")
         
-        style_green = "font-size: 10pt; font-weight: bold; color: #00ff00; background: black; padding: 4px;"
+        style_green = "font-size: 12pt; font-weight: bold; color: #00ff00; background: black; padding: 4px;"
         for lbl in [self.predict_s1, self.predict_s2, self.predict_s3]: lbl.setStyleSheet(style_green)
-        self.lbl_fs_status.setStyleSheet("font-size: 11pt; font-weight: bold; color: white; background: #7f8c8d; padding: 5px;")
+        self.lbl_fs_status.setStyleSheet("font-size: 13pt; font-weight: bold; color: white; background: #7f8c8d; padding: 5px;")
         
         self.pre_s1_loc = QLineEdit(""); self.pre_s1_loc.setPlaceholderText("Probe location 1: mm")
         self.pre_s2_loc = QLineEdit(""); self.pre_s2_loc.setPlaceholderText("Probe location 2: mm")
@@ -625,9 +625,9 @@ class LiveDigitalTwinWindow(QMainWindow):
             fs = yield_strength / max(np.max(vm)/1e6, 1e-9) 
             
             if fs < 1.0:
-                self.lbl_fs_status.setText("!!! FAILURE !!!"); self.lbl_fs_status.setStyleSheet("font-size: 12pt; font-weight: bold; background: #c0392b; color: white;")
+                self.lbl_fs_status.setText("!!! FAILURE !!!"); self.lbl_fs_status.setStyleSheet("font-size: 14pt; font-weight: bold; background: #c0392b; color: white;")
             else:
-                self.lbl_fs_status.setText(f"FS: {fs:.2f} (SAFE)"); self.lbl_fs_status.setStyleSheet("font-size: 12pt; font-weight: bold; background: black; color: #2ecc71;")
+                self.lbl_fs_status.setText(f"FS: {fs:.2f} (SAFE)"); self.lbl_fs_status.setStyleSheet("font-size: 14pt; font-weight: bold; background: black; color: #2ecc71;")
 
             self._update_graphics()
 
@@ -859,12 +859,12 @@ class OfflinePreparationStudio(QMainWindow):
         
         # 1. Left Sidebar: Workflow Tree
         self.sidebar_widget = QWidget()
-        self.sidebar_widget.setFixedWidth(250)
+        self.sidebar_widget.setFixedWidth(200)
         self.sidebar_layout = QVBoxLayout(self.sidebar_widget)
         self.sidebar_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
         
         lbl_proj = QLabel("<b>Project Schematic</b>")
-        lbl_proj.setFont(QFont("Arial", 12))
+        lbl_proj.setFont(QFont("Arial", 14))
         self.sidebar_layout.addWidget(lbl_proj)
         
         # List of workflow buttons
@@ -882,9 +882,26 @@ class OfflinePreparationStudio(QMainWindow):
         for i, step in enumerate(workflow_steps):
             btn = QPushButton(step)
             btn.setStyleSheet("""
-                QPushButton { text-align: left; padding: 10px; background-color: #ecf0f1; border: 1px solid #bdc3c7; border-radius: 4px; }
-                QPushButton:hover { background-color: #d5dbdb; }
-                QPushButton:checked { background-color: #3498db; color: white; font-weight: bold; }
+                QPushButton { 
+                    text-align: left; 
+                    padding: 12px; 
+                    background-color: #f8f9fa; 
+                    border: 1px solid #dee2e6; 
+                    border-radius: 5px; 
+                    font-size: 11pt;
+                    font-weight: 500;
+                    color: #2c3e50;
+                }
+                QPushButton:hover { 
+                    background-color: #e9ecef; 
+                    border: 1px solid #adb5bd;
+                }
+                QPushButton:checked { 
+                    background-color: #0d6efd; 
+                    color: white; 
+                    font-weight: bold;
+                    border: 1px solid #0d6efd;
+                }
             """)
             btn.setCheckable(True)
             if i == 0: btn.setChecked(True)
@@ -898,8 +915,18 @@ class OfflinePreparationStudio(QMainWindow):
         self.sidebar_layout.addStretch()
         self.btn_clear_data = QPushButton("🗑️ Clear Entire Project")
         self.btn_clear_data.setStyleSheet("""
-            QPushButton { background-color: #e74c3c; color: white; padding: 15px; border-radius: 4px; font-weight: bold; }
-            QPushButton:hover { background-color: #c0392b; }
+            QPushButton { 
+                background-color: #dc3545; 
+                color: white; 
+                padding: 12px; 
+                border-radius: 5px; 
+                font-weight: bold; 
+                font-size: 10pt;
+                border: 1px solid #bb2d3b;
+            }
+            QPushButton:hover { 
+                background-color: #bb2d3b; 
+            }
         """)
         self.btn_clear_data.clicked.connect(self.clear_all_project_data)
         self.sidebar_layout.addWidget(self.btn_clear_data)
@@ -1119,7 +1146,7 @@ class OfflinePreparationStudio(QMainWindow):
 
         left_layout.addWidget(QLabel("<b>Validation Summary</b>"))
         self.ValidationSummaryTextArea = QTextEdit(); self.ValidationSummaryTextArea.setReadOnly(True)
-        self.ValidationSummaryTextArea.setStyleSheet("font-family: Courier; font-size: 10pt; background-color: #f4f4f4;")
+        self.ValidationSummaryTextArea.setStyleSheet("font-family: Courier; font-size: 12pt; background-color: #f4f4f4;")
         left_layout.addWidget(self.ValidationSummaryTextArea, stretch=1)
 
         right = QWidget(); right_layout = QVBoxLayout(right)
@@ -1179,7 +1206,7 @@ class OfflinePreparationStudio(QMainWindow):
         
         layout.addWidget(QLabel("<b>Training Log & Time:</b>"))
         self.TrainningTimeTextArea = QTextEdit(); self.TrainningTimeTextArea.setReadOnly(True)
-        self.TrainningTimeTextArea.setStyleSheet("font-family: Courier; font-size: 10pt; background-color: #f4f4f4;")
+        self.TrainningTimeTextArea.setStyleSheet("font-family: Courier; font-size: 12pt; background-color: #f4f4f4;")
         self.TrainningTimeTextArea.setMaximumHeight(150); layout.addWidget(self.TrainningTimeTextArea)
         
         layout.addWidget(QLabel("<b>ROM Invariance (Singular Value Decomposition)</b>"))
@@ -1215,7 +1242,7 @@ class OfflinePreparationStudio(QMainWindow):
         form.addRow(btn_clear_graphics)
 
         self.AccuracyResultsTextArea = QTextEdit(); self.AccuracyResultsTextArea.setReadOnly(True)
-        self.AccuracyResultsTextArea.setStyleSheet("font-family: Courier; font-size: 10pt; background-color: #f4f4f4;")
+        self.AccuracyResultsTextArea.setStyleSheet("font-family: Courier; font-size: 12pt; background-color: #f4f4f4;")
         form.addRow(self.AccuracyResultsTextArea)
 
         self.SaveButton = QPushButton("Save ROM to Disk")
@@ -1910,9 +1937,18 @@ class OfflinePreparationStudio(QMainWindow):
                 self.ComputationalInfromationTextArea.setText("Error: Please apply Boundary Conditions first.")
                 return
 
+            # Show progress dialog for FEM solving
+            progress = QProgressDialog("Solving FEM System...", "Cancel", 0, 0, self)
+            progress.setWindowTitle("FEM Solver")
+            progress.setWindowModality(Qt.WindowModality.WindowModal)
+            progress.setStyleSheet("QProgressDialog { background-color: white; }")
+            progress.show()
+            QApplication.processEvents()
+            
             solve_start = time.perf_counter()
             U_free = spsolve(self.K_reduced.tocsr(), self.F_reduced) 
             solve_cpu_time = time.perf_counter() - solve_start
+            progress.close()
             
             num_dof = self.K_global.shape[0]
             self.U_full = np.zeros(num_dof)
@@ -2390,6 +2426,13 @@ class OfflinePreparationStudio(QMainWindow):
             self.TrainningTimeTextArea.setText("*** Starting ROM Training ***\n"); print("Starting ROM Training...")
             K_reduced_csr = self.K_reduced.tocsr()
             
+            # Show progress dialog for snapshot collection
+            progress = QProgressDialog("Collecting Snapshots...", "Cancel", 0, num_snapshots, self)
+            progress.setWindowTitle("ROM Training - Snapshot Stage")
+            progress.setWindowModality(Qt.WindowModality.WindowModal)
+            progress.setStyleSheet("QProgressDialog { background-color: white; }")
+            progress.show()
+            
             for i in range(num_snapshots):
                 load_val = float(self.LoadValueNEditField.text())
                 temp_loads = self.define_loads_at_pos(x_positions[i], load_val); F_temp = np.zeros(num_total_dof)
@@ -2404,9 +2447,13 @@ class OfflinePreparationStudio(QMainWindow):
                 
                 new_entry = f"Snap {i+1}: {elapsedTime:.4f}s at {x_positions[i]:.2f}m\n"
                 current_text = self.TrainningTimeTextArea.toPlainText()
-                self.TrainningTimeTextArea.setText(new_entry + current_text); QApplication.processEvents() 
+                self.TrainningTimeTextArea.setText(new_entry + current_text)
+                progress.setValue(i + 1)
+                QApplication.processEvents() 
                 self.SnapshotMatrix[:, i] = U_free_i
                 
+            progress.close()
+            
             print("Performing Singular Value Decomposition (SVD)...")
             U_svd, S_disp, Vt = np.linalg.svd(self.SnapshotMatrix, full_matrices=False)
             self.Phi = U_svd; energy_disp = S_disp**2 
@@ -2433,10 +2480,21 @@ class OfflinePreparationStudio(QMainWindow):
             msg = "Generating Exact Stress Modes...\n"; current_text = self.TrainningTimeTextArea.toPlainText()
             self.TrainningTimeTextArea.setText(msg + current_text); QApplication.processEvents()
             
+            # Show progress dialog for stress mode generation
+            stress_progress = QProgressDialog("Computing Stress Modes...", "Cancel", 0, num_modes, self)
+            stress_progress.setWindowTitle("ROM Training - Stress Stage")
+            stress_progress.setWindowModality(Qt.WindowModality.WindowModal)
+            stress_progress.setStyleSheet("QProgressDialog { background-color: white; }")
+            stress_progress.show()
+            
             for m in range(num_modes):
                 U_mode_full = np.zeros(num_total_dof); U_mode_full[free_dofs] = self.Phi[:, m]
                 Sigma_mode = self.PostProcess_Stress_3Dsparse(self.B_global, self.D_mat, U_mode_full, self.node_coords, self.element_connectivity, self.element_type)
                 self.Phi_stress[:, m] = Sigma_mode.flatten()
+                stress_progress.setValue(m + 1)
+                QApplication.processEvents()
+            
+            stress_progress.close()
                 
             success_msg = f"Training Complete!\nModes retained: {n_modes_disp}\nEnergy: {cum_energy_disp[n_modes_disp-1]:.4f}%"
             QMessageBox.information(None, "ROM Success", success_msg)
@@ -2452,6 +2510,14 @@ class OfflinePreparationStudio(QMainWindow):
             P_val = float(self.ValidationLoadNEditField.text())
             stress_type = self.TypeofStressesDropDown_2.currentText()
             
+            # Show progress dialog for validation
+            progress = QProgressDialog("Validating FEM vs ROM...", "Cancel", 0, 4, self)
+            progress.setWindowTitle("ROM Validation")
+            progress.setWindowModality(Qt.WindowModality.WindowModal)
+            progress.setStyleSheet("QProgressDialog { background-color: white; }")
+            progress.show()
+            progress.setValue(0)
+            
             self.AccuracyResultsTextArea.setText("*** Starting Accuracy Check ***\n"); QApplication.processEvents()
             
             temp_loads = self.define_loads_at_pos(x_pos, P_val); F_temp = np.zeros(self.F_global.shape)
@@ -2464,6 +2530,7 @@ class OfflinePreparationStudio(QMainWindow):
             t0 = time.perf_counter()
             U_free_fem = spla.spsolve(self.K_reduced.tocsr(), F_red)
             time_fem_solve = time.perf_counter() - t0
+            progress.setValue(1)
         
             num_dof = self.K_global.shape[0]; U_full_fem = np.zeros(num_dof); U_full_fem[free_dofs] = U_free_fem
         
@@ -2471,12 +2538,15 @@ class OfflinePreparationStudio(QMainWindow):
             Sigma_fem = self.PostProcess_Stress_3Dsparse(self.B_global, self.D_mat, U_full_fem, self.node_coords, self.element_connectivity, self.element_type)
             time_fem_stress = time.perf_counter() - t0
             self.plot_stresses(Sigma_fem, stress_type, self.UIAxes9, U_full_fem, self.scale_factor)
+            progress.setValue(2)
+            QApplication.processEvents()
             
             t0 = time.perf_counter()
             F_rom = self.Phi.T @ F_red
             alpha = np.linalg.solve(self.K_rom, F_rom) 
             U_free_rom_proj = self.Phi @ alpha
             time_rom_solve = time.perf_counter() - t0
+            progress.setValue(3)
         
             self.U_full_rom = np.zeros(num_dof); self.U_full_rom[free_dofs] = U_free_rom_proj
         
@@ -2487,6 +2557,8 @@ class OfflinePreparationStudio(QMainWindow):
             time_rom_stress = time.perf_counter() - t0
             
             self.plot_stresses(Sigma_rom, stress_type, self.UIAxes10, self.U_full_rom, self.scale_factor)
+            progress.setValue(4)
+            progress.close()
             
             norm_U_fem = np.linalg.norm(U_free_fem)
             rel_error_U = (np.linalg.norm(U_free_fem - U_free_rom_proj) / max(norm_U_fem, 1e-12)) * 100.0
@@ -2514,6 +2586,7 @@ class OfflinePreparationStudio(QMainWindow):
                 f"Relative Error: {rel_error_Stress:.4f} %"
             )
             self.AccuracyResultsTextArea.setText(results_text)
+            QApplication.processEvents()
         except Exception as e:
             QMessageBox.critical(None, "Validation Error", f"Error:\n{str(e)}\n\n{traceback.format_exc()}")
         finally:
@@ -3240,6 +3313,9 @@ class WorkbenchLaunchpad(QMainWindow):
         self.setWindowTitle("Digital Twin for Structure Bending Test Project Schematic")
         self.setGeometry(100, 100, 1000, 750) # Expanded to fit the new professional layout
         
+        # Show splash screen with loading bar
+        self.show_splash_screen()
+        
         self.sm = SensorManager(port='COM4', baud=115200)
         self.offline_studio = OfflinePreparationStudio() 
         self.visualizer_window = None 
@@ -3291,14 +3367,83 @@ class WorkbenchLaunchpad(QMainWindow):
         )
         QMessageBox.about(self, "About System", about_text)
 
+    def show_splash_screen(self):
+        """Display splash screen with logo and loading bar."""
+        splash_dialog = QDialog(None, Qt.WindowType.FramelessWindowHint)
+        splash_dialog.setStyleSheet("background-color: #2c3e50; border: 3px solid #3498db;")
+        splash_dialog.setFixedSize(500, 300)
+        
+        layout = QVBoxLayout(splash_dialog)
+        layout.setContentsMargins(30, 30, 30, 30)
+        layout.setSpacing(20)
+        
+        # Logo/Title
+        title = QLabel("🔬 Digital Twin Workbench")
+        title.setFont(QFont("Arial", 22, QFont.Weight.Bold))
+        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        title.setStyleSheet("color: #ecf0f1;")
+        layout.addWidget(title)
+        
+        # Subtitle
+        subtitle = QLabel("Structure Bending Test - FEM/ROM Platform")
+        subtitle.setFont(QFont("Arial", 11))
+        subtitle.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        subtitle.setStyleSheet("color: #bdc3c7;")
+        layout.addWidget(subtitle)
+        
+        # Loading bar
+        progress = QProgressBar()
+        progress.setRange(0, 100)
+        progress.setStyleSheet("""
+            QProgressBar {
+                border: 2px solid #ecf0f1;
+                border-radius: 5px;
+                background-color: #34495e;
+                height: 20px;
+            }
+            QProgressBar::chunk {
+                background-color: #3498db;
+                border-radius: 3px;
+            }
+        """)
+        layout.addSpacing(10)
+        layout.addWidget(progress)
+        
+        # Status text
+        status_lbl = QLabel("Initializing System...")
+        status_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        status_lbl.setStyleSheet("color: #2ecc71; font-weight: bold;")
+        layout.addWidget(status_lbl)
+        layout.addStretch()
+        
+        splash_dialog.setLayout(layout)
+        splash_dialog.move(QApplication.primaryScreen().geometry().center() - splash_dialog.rect().center())
+        splash_dialog.show()
+        
+        # Simulate loading
+        for i in range(101):
+            progress.setValue(i)
+            if i < 25:
+                status_lbl.setText(f"Loading Modules... {i}%")
+            elif i < 50:
+                status_lbl.setText(f"Initializing Database... {i}%")
+            elif i < 75:
+                status_lbl.setText(f"Setting up UI... {i}%")
+            else:
+                status_lbl.setText(f"Ready! {i}%")
+            QApplication.processEvents()
+            time.sleep(0.015)
+        
+        splash_dialog.close()
+
     def build_ui(self):
         self.central_widget = QWidget()
         self.setCentralWidget(self.central_widget)
         self.main_layout = QVBoxLayout(self.central_widget)
         
         # --- TITLE HEADER ---
-        title = QLabel("PROJECT SCHEMATIC")
-        title.setFont(QFont("Arial", 20, QFont.Weight.Bold))
+        title = QLabel("Digital Twin for Structure Bending Test Project Schematic")
+        title.setFont(QFont("Arial", 18, QFont.Weight.Bold))
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.main_layout.addWidget(title)
         self.main_layout.addSpacing(10)
@@ -3357,52 +3502,83 @@ class WorkbenchLaunchpad(QMainWindow):
         # ====================================================================
         # 2. RIGHT PANEL (The Schematic Flowchart)
         # ====================================================================
+        import os
+        bg_image_path = os.path.join(os.path.dirname(__file__), 'background.png')
+        bg_image_path = bg_image_path.replace('\\', '/')
         schematic_grp = QGroupBox("Data Flow & Module Execution")
-        schematic_grp.setStyleSheet("QGroupBox { font-weight: bold; border: 1px solid #bdc3c7; border-radius: 5px; margin-top: 1ex; } QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 3px; }")
+        schematic_grp.setStyleSheet(f"""
+            QGroupBox {{
+                font-weight: bold; 
+                border: 1px solid #bdc3c7; 
+                border-radius: 5px; 
+                margin-top: 1ex;
+                background-image: url('{bg_image_path}');
+                background-position: center;
+                background-repeat: no-repeat;
+                background-attachment: fixed;
+                background-size: contain;
+                background-color: rgba(236, 240, 241, 0.15);
+            }} 
+            QGroupBox::title {{ 
+                subcontrol-origin: margin; 
+                left: 10px; 
+                padding: 0 3px; 
+            }}
+        """)
         schematic_grid = QGridLayout(schematic_grp)
         schematic_grid.setSpacing(10)
         
         base_style = """
-            QPushButton { color: white; font-size: 13px; font-weight: bold; padding: 12px; border-radius: 4px; border: 2px solid #2c3e50; text-align: center;}
+            QPushButton { color: white; font-size: 14px; font-weight: bold; padding: 16px; border-radius: 4px; border: 2px solid #2c3e50; text-align: center;}
             QPushButton:hover { border: 2px solid #ecf0f1; }
         """
         
         self.btn_offline = QPushButton("🛠️ Module 1: Offline Studio\n[Geometry, Mesh, ROM]")
+        self.btn_offline.setMinimumSize(180, 100)
         self.btn_offline.setStyleSheet(base_style.replace("color: white;", "background-color: #2980b9; color: white;"))
         self.btn_offline.clicked.connect(self.launch_offline_studio)
         
         self.btn_vis = QPushButton("🔍 Module 2: ROM Visualizer\n[Offline Simulation]")
+        self.btn_vis.setMinimumSize(180, 100)
         self.btn_vis.setStyleSheet(base_style.replace("color: white;", "background-color: #8e44ad; color: white;"))
         self.btn_vis.clicked.connect(self.launch_rom_visualizer)
         
         self.btn_calib = QPushButton("📡 Module 3: Sensor Calibration\n[Hardware Setup]")
+        self.btn_calib.setMinimumSize(180, 100)
         self.btn_calib.setStyleSheet(base_style.replace("color: white;", "background-color: #d35400; color: white;"))
         self.btn_calib.clicked.connect(self.launch_calibration)
         
         self.btn_live = QPushButton("🚀 Module 4: Online Digital Twin\n[Real-Time Sensor Fusion]")
+        self.btn_live.setMinimumSize(180, 100)
         self.btn_live.setStyleSheet(base_style.replace("color: white;", "background-color: #27ae60; color: white;"))
         self.btn_live.clicked.connect(self.launch_live_twin)
 
-        def make_arrow(text, align):
+        def make_connector(text, align):
             lbl = QLabel(text)
-            lbl.setStyleSheet("font-size: 24px; font-weight: bold; color: #7f8c8d;")
+            lbl.setStyleSheet("font-size: 56px; font-weight: 900; color: #1e5a96;")
             lbl.setAlignment(align)
+            lbl.setMinimumHeight(60)
             return lbl
 
         # Grid Layout Placement
         schematic_grid.addWidget(self.btn_offline, 0, 0)
         schematic_grid.addWidget(self.btn_calib, 0, 2)
-        schematic_grid.addWidget(make_arrow("↓", Qt.AlignmentFlag.AlignCenter), 1, 0)
-        schematic_grid.addWidget(make_arrow("↓", Qt.AlignmentFlag.AlignCenter), 1, 2)
+        schematic_grid.addWidget(make_connector("⬇", Qt.AlignmentFlag.AlignCenter), 1, 0)
+        schematic_grid.addWidget(make_connector("⬇", Qt.AlignmentFlag.AlignCenter), 1, 2)
         schematic_grid.addWidget(self.btn_vis, 2, 0)
-        schematic_grid.addWidget(make_arrow("↓", Qt.AlignmentFlag.AlignCenter), 2, 2)
-        schematic_grid.addWidget(make_arrow("↘", Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignBottom), 3, 0)
-        schematic_grid.addWidget(make_arrow("↙", Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignBottom), 3, 2)
+        schematic_grid.addWidget(make_connector("⬇", Qt.AlignmentFlag.AlignCenter), 2, 2)
+        schematic_grid.addWidget(make_connector("╚", Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignBottom), 3, 0)
+        schematic_grid.addWidget(make_connector("╝", Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignBottom), 3, 2)
         schematic_grid.addWidget(self.btn_live, 4, 1)
         
-        schematic_grid.setColumnStretch(0, 2)
-        schematic_grid.setColumnStretch(1, 3)
-        schematic_grid.setColumnStretch(2, 2)
+        schematic_grid.setColumnStretch(0, 1)
+        schematic_grid.setColumnStretch(1, 1)
+        schematic_grid.setColumnStretch(2, 1)
+        schematic_grid.setRowStretch(0, 1)
+        schematic_grid.setRowStretch(1, 1)
+        schematic_grid.setRowStretch(2, 1)
+        schematic_grid.setRowStretch(3, 1)
+        schematic_grid.setRowStretch(4, 1)
         
         self.top_splitter.addWidget(schematic_grp)
         self.top_splitter.setSizes([250, 750]) # Sidebar 25%, Schematic 75%
