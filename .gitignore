@@ -1,0 +1,30 @@
+# Python byte-compiled / caches
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# PyInstaller build artifacts & large standalone executable bundle
+# Note: Distribute the zipped standalone app via GitHub Releases to avoid GitHub's 100 MB file limit.
+build/
+dist/
+app/build/
+app/StructuralBendingDigitalTwin/
+*.zip
+
+# Generated ROM bank binaries & temporary files
+*.pkl
+tmp*/
+
+# IDE & OS metadata
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+*.lnk

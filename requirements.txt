@@ -1,0 +1,16 @@
+# Core GUI & 3D Visualization
+PyQt6>=6.6.0
+pyvista>=0.43.0
+pyvistaqt>=0.11.0
+vtk>=9.3.0
+
+# Scientific Computing & Plotting
+numpy>=1.26.0
+scipy>=1.11.0
+matplotlib>=3.8.0
+
+# Cyber-Physical Hardware Telemetry (UART / COM)
+pyserial>=3.5
+
+# Optional: Standalone Windows Executable Packaging
+# pyinstaller>=6.0.0

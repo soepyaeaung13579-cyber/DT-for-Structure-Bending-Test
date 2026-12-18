@@ -1,0 +1,48 @@
+cff-version: 1.2.0
+message: "If you use this software, firmware, or documentation in your research or teaching, please cite it using the metadata below."
+type: software
+title: "Real-Time Cyber-Physical Digital Twin Platform for Structural Bending Tests"
+version: 1.0.0
+date-released: 2026-12-18
+license: MIT
+repository-code: "https://github.com/soepyaeaung13579-cyber/DT-for-Structure-Bending-Test"
+authors:
+  - family-names: "Aung"
+    given-names: "Soe Pyae"
+    affiliation: "Computational Structural Engineering (CSE) Lab"
+keywords:
+  - Digital Twin
+  - Reduced-Order Modeling
+  - Dual-ROM
+  - Proper Orthogonal Decomposition
+  - Finite Element Method
+  - Structural Health Monitoring
+  - Cyber-Physical Systems
+  - Structural Bending Test
+  - PyQt6
+  - PyVista
+abstract: >-
+  An interactive cyber-physical Digital Twin software platform for real-time
+  structural bending tests. Built upon a State-Based Modular Engine combining
+  3D isoparametric hexahedral FEM (Hexa8/Hexa20), Multi-State Dual-Subspace
+  Reduced-Order Modeling (Dual-ROM), asynchronous 5-channel Arduino sensor
+  telemetry (quarter-bridge strain gauges, full-bridge load cell, and VL53L1X
+  optical time-of-flight laser sensor), autonomous boundary condition
+  classification, and sub-millisecond full-field 3D/2D/1D stress, deflection,
+  and Factor of Safety visualization.
+references:
+  - type: software
+    title: "Dual-Field Reduced-Order Modeling for Static Loading Agnostic Online Simulation with Zero Boundary Stress Reconstruction Error"
+    authors:
+      - name: "CSE Lab"
+    year: 2026
+    repository-code: "https://github.com/soepyaeaung13579-cyber/Dual-ROM"
+preferred-citation:
+  type: software
+  title: "Real-Time Cyber-Physical Digital Twin Platform for Structural Bending Tests"
+  authors:
+    - family-names: "Aung"
+      given-names: "Soe Pyae"
+      affiliation: "Computational Structural Engineering (CSE) Lab"
+  year: 2026
+  url: "https://github.com/soepyaeaung13579-cyber/DT-for-Structure-Bending-Test"
