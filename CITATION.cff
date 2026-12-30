@@ -4,9 +4,10 @@ type: software
 title: "Real-Time Cyber-Physical Digital Twin Platform for Structural Bending Tests"
 version: 1.0.0
 date-released: 2026-12-30
+doi: "10.5281/zenodo.25783550"
 license: MIT
 repository-code: "https://github.com/soepyaeaung13579-cyber/DT-for-Structure-Bending-Test"
-url: "https://github.com/soepyaeaung13579-cyber/DT-for-Structure-Bending-Test"
+url: "https://doi.org/10.5281/zenodo.25783550"
 authors:
   - family-names: "Aung"
     given-names: "Soe Pyae"
@@ -61,4 +62,7 @@ preferred-citation:
       affiliation: "School of Integrated Innovative Technology (SIITec), King Mongkut's Institute of Technology Ladkrabang"
   year: 2026
   version: "1.0.0"
-  url: "https://github.com/soepyaeaung13579-cyber/DT-for-Structure-Bending-Test"
+  publisher:
+    name: "Zenodo"
+  doi: "10.5281/zenodo.25783550"
+  url: "https://doi.org/10.5281/zenodo.25783550"

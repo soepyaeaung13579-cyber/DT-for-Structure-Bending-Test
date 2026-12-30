@@ -3,6 +3,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.10–3.13](https://img.shields.io/badge/Python-3.10%E2%80%933.13-3776AB.svg)](https://www.python.org/)
 [![GUI: PyQt6 + PyVista](https://img.shields.io/badge/GUI-PyQt6%20%2B%20PyVista-2ECC71.svg)](requirements.txt)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25783550.svg)](https://doi.org/10.5281/zenodo.25783550)
 [![Dual-ROM DOI](https://img.shields.io/badge/Dual--ROM%20DOI-10.5281%2Fzenodo.25780843-0A66C2.svg)](https://doi.org/10.5281/zenodo.25780843)
 
 An open-source, interactive **Cyber-Physical Digital Twin (DT)** workbench for real-time structural bending tests and mechanics-of-materials education. Built upon a **State-Based Modular Engine**, the platform integrates 3D isoparametric hexahedral Finite Element Modeling (FEM), Multi-State **Dual-Basis Reduced-Order Modeling** with **Exact Strain-Energy-Norm Greedy Adaptive Snapshot Sampling** ([Dual-ROM v2.0.0](https://doi.org/10.5281/zenodo.25780843)), asynchronous 5-channel Arduino sensor telemetry, autonomous boundary-condition classification, and real-time 3D/2D/1D structural response visualization.
@@ -134,10 +135,12 @@ If you use this platform, source code, firmware, or manuals in academic research
 ```bibtex
 @software{aung2026dt_bending,
   author    = {Aung, Soe Pyae and Thongsri, Jatuporn},
-  title     = {Real-Time Cyber-Physical Digital Twin Platform for Structural Bending Tests},
+  title     = {{Real-Time Cyber-Physical Digital Twin Platform for Structural Bending Tests}},
   version   = {1.0.0},
   year      = {2026},
-  url       = {https://github.com/soepyaeaung13579-cyber/DT-for-Structure-Bending-Test}
+  publisher = {Zenodo},
+  doi       = {10.5281/zenodo.25783550},
+  url       = {https://doi.org/10.5281/zenodo.25783550}
 }
 ```
 
