@@ -1,4 +1,4 @@
-""" 18.12.20206
+""" 
 Digital Twin Mechanical Bending Testing System
 ================================================
 A comprehensive PyQt6-based application for mechanical testing simulation,
@@ -1074,9 +1074,13 @@ class OfflinePreparationStudio(QMainWindow):
     def clear_rom_memory(self):
         """MEMORY FIX: Clears ROM-related data before retraining to prevent crashes on repeated cycles."""
         self.Phi = None
+        self.Phi_full = None
         self.Phi_stress = None
+        self.Phi_nodal_stress = None
         self.K_rom = None
         self.SnapshotMatrix = None
+        self.greedy_residual_history = None
+        self.x_train_positions = None
         gc.collect()  # Force immediate garbage collection
         
         msg = "ROM data cleared from memory.\nSafe to retrain with heavy mesh density."
@@ -1339,13 +1343,9 @@ class OfflinePreparationStudio(QMainWindow):
         self.disp_modeEditField.setToolTip("Enter number of displacement modes to retain (e.g. 5, 8) or 'Auto' to use energy threshold recommendation.")
         input_layout.addWidget(self.disp_modeEditField)
         
-        self.SnapshotMethodDropDown = QComboBox(); self.SnapshotMethodDropDown.addItems(["USS", "BCSS"])
-        input_layout.addWidget(QLabel("<b>Snapshot Method:</b>")); input_layout.addWidget(self.SnapshotMethodDropDown)
-        
-        self.BCSSBoundaryDropDown = QComboBox(); self.BCSSBoundaryDropDown.addItems(["Cantilever", "Fixed-Fixed"])
-        input_layout.addWidget(QLabel("<b>BCSS Boundary:</b>")); input_layout.addWidget(self.BCSSBoundaryDropDown)
-        self.SnapshotMethodDropDown.currentIndexChanged.connect(self._update_snapshot_controls)
-        self._update_snapshot_controls()
+        lbl_method = QLabel("<b>Snapshot Method:</b> <span style='color:#1f618d;'><b>Greedy (Strain-Energy-Norm)</b></span>")
+        lbl_method.setToolTip("Exact Strain-Energy-Norm Greedy Adaptive Snapshot Sampling (Strong Greedy Reduced Basis).")
+        input_layout.addWidget(lbl_method)
         input_layout.addStretch()
         
         # --- MEMORY FIX: Clear ROM data before retraining ---
@@ -2712,46 +2712,155 @@ class OfflinePreparationStudio(QMainWindow):
                 pass
             return
 
-    def _update_snapshot_controls(self):
-        is_bcss = self.SnapshotMethodDropDown.currentText().upper() == 'BCSS'
-        self.BCSSBoundaryDropDown.setEnabled(is_bcss)
-
-    def _build_snapshot_positions(self, num_snapshots):
-        method = self.SnapshotMethodDropDown.currentText().upper() if hasattr(self, 'SnapshotMethodDropDown') else 'USS'
-        boundary_class = self.BCSSBoundaryDropDown.currentText().lower() if hasattr(self, 'BCSSBoundaryDropDown') else 'cantilever'
-        
-        self.BC = boundary_class
+    def _run_greedy_snapshot_collection(self, num_snapshots, K_reduced_csc, free_dofs, num_total_dof, base_load, progress):
+        """Exact Strain-Energy-Norm Greedy Adaptive Snapshot Sampling (Strong Greedy Reduced Basis).
+        Evaluates the exact relative strain-energy / stress error:
+            eta_E(x) = ||u(x) - u_ROM(x)||_K / ||u(x)||_K
+                     = sqrt(1 - (f_rom(x)^T K_rom^{-1} f_rom(x)) / (f(x)^T u(x)))
+        over all distinct primary element planes x_1, ..., x_nx (no duplicate sub-element candidates)
+        using a single pre-factorized sparse LU (spla.factorized) — 100% SPD-exact with zero ILU blow-up.
+        Automatically discovers optimal near-support clustering + interior spacing for any boundary condition.
+        """
         Lx = self.geometry['Lx']
-        
-        if method == 'BCSS':
-            if 'fixed' in boundary_class:
-                # Fixed-fixed beams have stress concentrations at BOTH supports (x=0 and x=Lx).
-                # Sample both boundaries densely (logarithmically up to 15% of span) plus the interior span.
-                edge_count = max(3, num_snapshots // 4)
-                bulk_count = max(1, num_snapshots - 2 * edge_count)
-                
-                left_edge = np.geomspace(0.0005, 0.15, edge_count)
-                right_edge = 1.0 - np.geomspace(0.0005, 0.15, edge_count)[::-1]
-                bulk = np.linspace(0.18, 0.82, bulk_count)
-                
-                x_norm = np.sort(np.unique(np.concatenate((left_edge, bulk, right_edge))))
+        nx = max(int(self.mesh_params.get('nx', 50)), 1)
+
+        # Use distinct primary element boundary x-planes so every candidate excites a linearly independent column
+        x_planes = np.linspace(0.0, Lx, nx + 1)
+
+        # Assemble sparse candidate load matrix F_cand (N_free x M) — excludes fully constrained support planes
+        cand_x_list = []
+        cand_rows, cand_cols, cand_vals = [], [], []
+        free_dof_map = -np.ones(num_total_dof, dtype=np.int32)
+        free_dof_map[free_dofs] = np.arange(len(free_dofs), dtype=np.int32)
+
+        for x_c in x_planes:
+            t_loads = self.define_loads_at_pos(x_c, base_load)
+            p_nodes = t_loads.get('point_nodes', np.array([], dtype=int))
+            p_vals = t_loads.get('point_load_values', np.zeros((3, 0)))
+            if len(p_nodes) == 0:
+                continue
+            local_r, local_v = [], []
+            for j in range(len(p_nodes)):
+                dofs = int(p_nodes[j]) * 3 + np.array([0, 1, 2])
+                mapped = free_dof_map[dofs]
+                for d_k in range(3):
+                    if mapped[d_k] >= 0 and abs(p_vals[d_k, j]) > 0.0:
+                        local_r.append(mapped[d_k])
+                        local_v.append(p_vals[d_k, j])
+            if len(local_r) > 0:
+                col_idx = len(cand_x_list)
+                cand_x_list.append(float(x_c))
+                cand_rows.extend(local_r)
+                cand_cols.extend([col_idx] * len(local_r))
+                cand_vals.extend(local_v)
+
+        cand_x = np.array(cand_x_list, dtype=float)
+        M = len(cand_x)
+        num_free_dof = len(free_dofs)
+        if M == 0:
+            raise RuntimeError("No valid free-DOF candidate load planes found for Greedy sampling.")
+        num_snapshots = min(num_snapshots, M)
+
+        F_cand_csc = sp.csc_matrix((cand_vals, (cand_rows, cand_cols)), shape=(num_free_dof, M))
+
+        # Factorize K_reduced ONCE (exact sparse LU) and compute exact compliance c_exact(x_j) = f_j^T K^{-1} f_j
+        self.TrainningTimeTextArea.setText(
+            f"Factorizing K_reduced & Evaluating Exact Strain-Energy Compliance Across {M} Element Planes...\n"
+        )
+        QApplication.processEvents()
+        solve_K_exact = spla.factorized(K_reduced_csc)
+
+        c_exact = np.zeros(M, dtype=np.float64)
+        for j in range(M):
+            f_j = F_cand_csc[:, j].toarray().ravel()
+            u_j = solve_K_exact(f_j)
+            c_exact[j] = float(np.dot(f_j, u_j))
+        # Filter numerical noise
+        c_exact = np.maximum(c_exact, 1e-30)
+
+        SnapshotMatrix = np.zeros((num_free_dof, num_snapshots), dtype=np.float64)
+        F_train_matrix = np.zeros((num_free_dof, num_snapshots), dtype=np.float64)
+        selected_indices = []
+        selected_x = []
+        greedy_max_residuals = []
+
+        # Seed Snapshot 1: maximum strain-energy compliance plane (tip for Cantilever, mid-span for Fixed-Fixed/SS)
+        seed_idx = int(np.argmax(c_exact))
+        V_list = []
+        W_list = []
+
+        for step in range(num_snapshots):
+            if progress.wasCanceled():
+                break
+
+            if step == 0:
+                nxt_idx = seed_idx
+                max_eta = 1.0
             else:
-                # Cantilever/Single boundary: logarithmic clustering over 15% of span near fixed support.
-                edge_count = max(6, num_snapshots // 2)
-                bulk_count = max(1, num_snapshots - edge_count)
-                left_edge = np.geomspace(0.0005, 0.15, edge_count)
-                bulk = np.linspace(0.18, 0.99, bulk_count)
-                x_norm = np.sort(np.unique(np.concatenate((left_edge, bulk))))
-        else:
-            x_norm = np.linspace(0.0, 1.0, num_snapshots)
+                V = np.column_stack(V_list)
+                W = np.column_stack(W_list)
+                K_r = V.T @ W
+                # Project all M sparse candidate load planes simultaneously: (k x M)
+                F_r = (F_cand_csc.T @ V).T
+                try:
+                    A = np.linalg.solve(K_r, F_r)
+                except np.linalg.LinAlgError:
+                    A = np.linalg.lstsq(K_r, F_r, rcond=None)[0]
 
-        if len(x_norm) > num_snapshots:
-            idx = np.round(np.linspace(0, len(x_norm) - 1, num_snapshots)).astype(int)
-            x_norm = x_norm[idx]
-        elif len(x_norm) < num_snapshots:
-            x_norm = np.sort(np.unique(np.concatenate((x_norm, np.linspace(0.0, 1.0, num_snapshots)))))[:num_snapshots]
+                # Exact relative strain-energy / stress tensor error across all M planes
+                c_rom = np.sum(F_r * A, axis=0)
+                eta_all = np.sqrt(np.maximum(1.0 - c_rom / c_exact, 0.0))
+                eta_all[selected_indices] = -1.0
+                nxt_idx = int(np.argmax(eta_all))
+                max_eta = float(eta_all[nxt_idx])
 
-        return np.asarray(x_norm) * Lx
+            greedy_max_residuals.append(max_eta)
+            selected_indices.append(nxt_idx)
+            x_sel = cand_x[nxt_idx]
+            selected_x.append(x_sel)
+
+            f_sel = F_cand_csc[:, nxt_idx].toarray().ravel()
+            F_train_matrix[:, step] = f_sel
+
+            t0 = time.perf_counter()
+            u_sel = solve_K_exact(f_sel)
+            elapsed_t = time.perf_counter() - t0
+            SnapshotMatrix[:, step] = u_sel
+
+            # Incremental Modified Gram-Schmidt orthonormalization (twice for full numerical orthogonality)
+            u_orth = u_sel.copy()
+            if len(V_list) > 0:
+                V_cur = np.column_stack(V_list)
+                for _ in range(2):
+                    u_orth -= V_cur @ (V_cur.T @ u_orth)
+            orth_norm = np.linalg.norm(u_orth)
+            if orth_norm > 1e-13 * max(np.linalg.norm(u_sel), 1e-30):
+                v_new = u_orth / orth_norm
+                w_new = K_reduced_csc.dot(v_new)
+                V_list.append(v_new)
+                W_list.append(w_new)
+
+            new_entry = (
+                f"Greedy {step+1}/{num_snapshots}: x={x_sel*1000.0:.2f} mm ({x_sel/Lx:.4f}L) "
+                f"| Max Energy/Stress Err={max_eta*100.0:.3f}% | Solve={elapsed_t:.4f}s\n"
+            )
+            current_text = self.TrainningTimeTextArea.toPlainText()
+            self.TrainningTimeTextArea.setText(new_entry + current_text)
+            progress.setValue(step + 1)
+            QApplication.processEvents()
+
+        # Trim if canceled early and preserve Greedy stress/energy-priority orthonormal basis V_greedy
+        n_done = len(selected_x)
+        V_greedy = np.column_stack(V_list) if len(V_list) > 0 else np.zeros((num_free_dof, 0))
+        del F_cand_csc, V_list, W_list
+        gc.collect()
+        return (
+            np.array(selected_x, dtype=float),
+            SnapshotMatrix[:, :n_done],
+            F_train_matrix[:, :n_done],
+            np.array(greedy_max_residuals, dtype=float),
+            V_greedy
+        )
 
     def TrainButtonPushed(self):
         self.lock_ui() 
@@ -2759,6 +2868,7 @@ class OfflinePreparationStudio(QMainWindow):
             # CRITICAL FIX: Purge old ROM data before retraining to prevent mode conflicts
             self.Phi = None; self.Phi_nodal_stress = None; self.K_rom = None
             if hasattr(self, 'SnapshotMatrix'): self.SnapshotMatrix = None
+            self.greedy_residual_history = None
             gc.collect()
             
             if not hasattr(self, 'K_reduced') or self.K_reduced is None:
@@ -2767,103 +2877,115 @@ class OfflinePreparationStudio(QMainWindow):
                 raise RuntimeError("Boundary condition information is missing. Please apply BC before ROM training.")
 
             num_snapshots = int(self.num_snapshotsEditField.text())
-            x_positions = self._build_snapshot_positions(num_snapshots)
+            self.snapshot_method_used = "Greedy"
 
-            
-            free_dofs = self.bc_info['free_dofs_indices']; num_free_dof = len(free_dofs)
-            self.SnapshotMatrix = np.zeros((num_free_dof, num_snapshots))
-            
-            self.TrainningTimeTextArea.setText("*** Starting ROM Training ***\n"); print("Starting ROM Training...")
-            K_reduced_csr = self.K_reduced.tocsr()
+            free_dofs = self.bc_info['free_dofs_indices']
+            self.TrainningTimeTextArea.setText("*** Starting ROM Training (Greedy Sampling) ***\n")
+            print("Starting ROM Training (Greedy Sampling)...")
+            K_reduced_csc = self.K_reduced.tocsc() if sp.issparse(self.K_reduced) else sp.csc_matrix(self.K_reduced)
             num_total_dof = self.K_global.shape[0]
             num_nodes = self.node_coords.shape[0]
+            base_load = float(self.LoadValueNEditField.text())
             
-            # Show progress dialog for snapshot collection
-            progress = QProgressDialog("Collecting Snapshots...", "Cancel", 0, num_snapshots, self)
-            progress.setWindowTitle("ROM Training - Snapshot Stage")
+            # Show progress dialog for Greedy snapshot collection
+            progress = QProgressDialog("Collecting Snapshots (Greedy)...", "Cancel", 0, num_snapshots, self)
+            progress.setWindowTitle("ROM Training - Greedy Snapshot Stage")
             progress.setWindowModality(Qt.WindowModality.WindowModal)
             progress.setStyleSheet("QProgressDialog { background-color: white; }")
             progress.show()
-            
-            for i in range(num_snapshots):
-                base_load = float(self.LoadValueNEditField.text())
-                load_val = base_load
-                temp_loads = self.define_loads_at_pos(x_positions[i], load_val); F_temp = np.zeros(num_total_dof)
-                for j in range(len(temp_loads['point_nodes'])):
-                    node_id = temp_loads['point_nodes'][j]; force_vec = temp_loads['point_load_values'][:, j]
-                    dof_indices = node_id * 3 + np.array([0, 1, 2]); F_temp[dof_indices] += force_vec
-                    
-                F_red_i = F_temp[free_dofs]
-                start_time = time.perf_counter()
-                U_free_i = spla.spsolve(K_reduced_csr, F_red_i)
-                elapsedTime = time.perf_counter() - start_time
-                
-                new_entry = f"Snap {i+1}: {elapsedTime:.4f}s at {x_positions[i] * 1000.0:.1f} mm\n"
-                current_text = self.TrainningTimeTextArea.toPlainText()
-                self.TrainningTimeTextArea.setText(new_entry + current_text)
-                progress.setValue(i + 1)
-                QApplication.processEvents() 
-                self.SnapshotMatrix[:, i] = U_free_i
+
+            x_positions, self.SnapshotMatrix, F_train_matrix, self.greedy_residual_history, V_greedy = self._run_greedy_snapshot_collection(
+                num_snapshots, K_reduced_csc, free_dofs, num_total_dof, base_load, progress
+            )
             progress.close()
-            
-            print("Performing Singular Value Decomposition (SVD)...")
-            U_svd, S_disp, Vt = np.linalg.svd(self.SnapshotMatrix, full_matrices=False)
-            self.Phi_full = U_svd
+
+            num_snapshots = len(x_positions)
+            self.x_train_positions = np.array(x_positions, dtype=float)
+            if V_greedy is None or V_greedy.shape[1] == 0:
+                raise RuntimeError("Greedy snapshot sampling produced no valid basis modes.")
+
+            print("Preserving Greedy Stress/Energy-Priority Orthonormal Basis (No Displacement-Amplitude Re-Sorting)...")
+            # Energy-normalize snapshots ONLY for spectrum diagnostics so small-displacement near-support
+            # modes are evaluated on equal strain-energy footing alongside tip modes
+            snap_energy_norms = np.sqrt(np.maximum(np.abs(np.sum(F_train_matrix * self.SnapshotMatrix, axis=0)), 1e-30))
+            S_normed = self.SnapshotMatrix / snap_energy_norms[None, :]
+            _, S_disp, _ = np.linalg.svd(S_normed, full_matrices=False)
+            del S_normed, F_train_matrix
+            self.Phi_full = V_greedy
+            num_basis_avail = V_greedy.shape[1]
+            S_disp = S_disp[:num_basis_avail]
+
             self.S_disp = S_disp
             energy_disp = S_disp**2 
-            cum_energy_disp = np.cumsum(energy_disp) / np.sum(energy_disp) * 100.0
+            cum_energy_disp = np.cumsum(energy_disp) / max(np.sum(energy_disp), 1e-30) * 100.0
             self.cum_energy_disp = cum_energy_disp
             energy_variance = np.maximum(100.0 - cum_energy_disp, 1e-12)
             self.energy_variance = energy_variance
                                     
-            # MEMORY CLEANUP: Delete temporary snapshot matrix and Vt, keep self.Phi_full for fast reconstruction
-            del self.SnapshotMatrix, Vt
+            # MEMORY CLEANUP: Delete temporary snapshot matrix, keep self.Phi_full for fast reconstruction
+            del self.SnapshotMatrix
             gc.collect()  # Force garbage collection for heavy memory usage
                                     
             fig = self.UIAxes8.figure if hasattr(self.UIAxes8, 'figure') else self.UIAxes8; fig.clf()
-            ax1 = fig.add_subplot(111); ax2 = ax1.twinx() 
-            mode_numbers = np.arange(1, num_snapshots + 1)
-            
-            ax1.semilogy(mode_numbers, energy_variance, '-ro', linewidth=2, markerfacecolor='r', label='Residual Energy Variance (%)')
+            mode_numbers = np.arange(1, num_basis_avail + 1)
+
+            # Left panel: Energy-Normalized SVD Decay (Greedy)
+            ax1 = fig.add_subplot(121); ax2 = ax1.twinx()
+            b_cum = ax2.bar(mode_numbers, cum_energy_disp, width=0.62, color='#5dade2', alpha=0.55, edgecolor='#1f618d', linewidth=0.6, label='Cum. Energy (%)')
+            l1 = ax1.semilogy(mode_numbers, energy_variance, '-ro', linewidth=2, markerfacecolor='r', zorder=5, label='Residual Energy Variance (%)')
+            ax1.set_zorder(ax2.get_zorder() + 1)
+            ax1.patch.set_visible(False)
             ax1.set_xlabel('Mode Number')
             ax1.set_ylabel('Residual Energy Variance (%)', color='r')
             ax1.tick_params(axis='y', colors='r')
             ax1.grid(True, which='both', linestyle='--', alpha=0.5)
 
-            ax2.plot(mode_numbers, cum_energy_disp, '-bo', linewidth=2, markerfacecolor='b', label='Cumulative Energy (%)')
-            ax2.set_ylabel('Cumulative Energy (%)', color='b')
-            ax2.tick_params(axis='y', colors='b')
-            ax2.grid(True, which='both', linestyle=':', alpha=0.3)
-            ax1.set_title('ROM Analysis: Residual Energy Variance & Cumulative Energy')
+            ax2.set_ylabel('Cum. Energy (%)', color='#1f618d')
+            ax2.tick_params(axis='y', colors='#1f618d')
+            ax2.set_ylim(99.5, 100.05)
+            ax1.legend([l1[0], b_cum], ['Residual Var. (%)', 'Cum. Energy (%)'], loc='lower left', fontsize=8)
+            ax1.set_title('Energy-Normalized SVD Decay (Greedy)')
+
+            # Right panel: Greedy Dual-Norm Residual Convergence & Selected Spatial Distribution
+            greedy_iters = np.arange(1, len(self.greedy_residual_history) + 1)
+            ax3 = fig.add_subplot(122)
+            ax3.semilogy(greedy_iters, np.maximum(self.greedy_residual_history, 1e-15), '-gs', linewidth=2, markersize=4, label='Max Energy/Stress Err')
+            ax3.set_xlabel('Greedy Iteration (k)')
+            ax3.set_ylabel('Max Relative Strain-Energy Error', color='g')
+            ax3.tick_params(axis='y', colors='g')
+            ax3.grid(True, which='both', linestyle='--', alpha=0.5)
+
+            ax4 = ax3.twinx()
+            ax4.scatter(greedy_iters, self.x_train_positions / self.geometry['Lx'], color='#2980b9', marker='x', s=35, label='Selected x/L')
+            ax4.set_ylabel('Selected Load Position (x / L)', color='#2980b9')
+            ax4.tick_params(axis='y', colors='#2980b9')
+            ax4.set_ylim(-0.02, 1.02)
+            ax3.set_title('Greedy Stress/Energy Convergence & Auto-Clustered x/L')
+            fig.tight_layout()
             if hasattr(fig, 'canvas'): fig.canvas.draw_idle()
                                         
-            modes_over_threshold = np.where(cum_energy_disp >= 100.00)[0]
-            if len(modes_over_threshold) > 0:
-                recommended_modes = modes_over_threshold[0] + 3
-                threshold_str = f"Threshold (>=100%) reached at mode {modes_over_threshold[0] + 1}"
-            else:
-                recommended_modes = min(15, num_snapshots)
-                threshold_str = "Threshold (>=100%) not reached within snapshots"
+            recommended_modes = num_basis_avail
+            threshold_str = f"Greedy Stress/Energy-Priority Basis: {num_basis_avail} orthonormal modes retained in residual order"
                 
             # Allow user input GUI control over n_modes_disp
             user_disp_mode = self.disp_modeEditField.text().strip() if hasattr(self, 'disp_modeEditField') else "Auto"
             if user_disp_mode.isdigit() and int(user_disp_mode) > 0:
-                n_modes_disp = min(int(user_disp_mode), num_snapshots)
-                mode_selection_msg = f"Using User Input Disp Modes: {n_modes_disp} (Auto threshold recommendation: {recommended_modes})"
+                n_modes_disp = min(int(user_disp_mode), num_basis_avail)
+                mode_selection_msg = f"Using User Input Disp Modes: {n_modes_disp} (Auto Greedy basis size: {recommended_modes})"
             else:
-                n_modes_disp = min(recommended_modes, num_snapshots)
-                mode_selection_msg = f"Using Auto Recommended Disp Modes: {n_modes_disp}"
+                n_modes_disp = min(recommended_modes, num_basis_avail)
+                mode_selection_msg = f"Using Auto Greedy Disp Modes: {n_modes_disp}"
                 if hasattr(self, 'disp_modeEditField'):
                     self.disp_modeEditField.setText(str(n_modes_disp))
                     
             mode_log = (
-                f"\n--- Energy Variance & Mode Analysis ---\n"
+                f"\n--- Energy Variance & Mode Analysis (Greedy) ---\n"
                 f"{threshold_str}\n"
                 f"Auto Recommended Modes: {recommended_modes}\n"
                 f"{mode_selection_msg}\n"
-                f"Retained Displacement Energy: {cum_energy_disp[n_modes_disp-1]:.6f}%\n"
+                f"Retained Strain-Energy Spectrum: {cum_energy_disp[n_modes_disp-1]:.6f}%\n"
                 f"Residual Energy Variance: {energy_variance[n_modes_disp-1]:.6e}%\n"
-                f"---------------------------------------\n"
+                f"------------------------------------------------\n"
             )
             print(mode_log)
             current_log = self.TrainningTimeTextArea.toPlainText()
@@ -2899,7 +3021,7 @@ class OfflinePreparationStudio(QMainWindow):
                                     
             stress_progress.close()
                                         
-            success_msg = f"Training Complete!\nModes retained: {n_modes_disp}\nEnergy: {cum_energy_disp[n_modes_disp-1]:.4f}%"
+            success_msg = f"Greedy ROM Training Complete!\nModes retained: {n_modes_disp}\nEnergy: {cum_energy_disp[n_modes_disp-1]:.4f}%"
             QMessageBox.information(None, "ROM Success", success_msg)
                                     
             # MEMORY CLEANUP: Force garbage collection after heavy computations
@@ -2912,9 +3034,9 @@ class OfflinePreparationStudio(QMainWindow):
 
     def ReconstructROMButtonPushed(self):
         """Fast reconstructs ROM basis parameters, stiffness matrix projection, and stress modes
-        using user-specified Disp Modes from self.disp_modeEditField without re-running FEM snapshot collection."""
+        using user-specified Disp Modes from self.disp_modeEditField without re-running Greedy snapshot collection."""
         if not hasattr(self, 'Phi_full') or self.Phi_full is None or not hasattr(self, 'K_reduced') or self.K_reduced is None:
-            QMessageBox.warning(None, "Reconstruction Warning", "No pre-computed ROM basis found.\nPlease click 'Start ROM Training' first to collect snapshots and compute SVD.")
+            QMessageBox.warning(None, "Reconstruction Warning", "No pre-computed ROM basis found.\nPlease click 'Start ROM Training' first to collect Greedy snapshots.")
             return
 
         self.lock_ui()
@@ -2926,8 +3048,7 @@ class OfflinePreparationStudio(QMainWindow):
             num_total_dof = self.K_global.shape[0]
             num_nodes = self.node_coords.shape[0]
 
-            modes_over_threshold = np.where(cum_energy_disp >= 100.00)[0]
-            recommended_modes = modes_over_threshold[0] + 3 if len(modes_over_threshold) > 0 else min(15, num_snapshots)
+            recommended_modes = num_snapshots
 
             user_disp_mode = self.disp_modeEditField.text().strip() if hasattr(self, 'disp_modeEditField') else "Auto"
             if user_disp_mode.isdigit() and int(user_disp_mode) > 0:
@@ -3043,8 +3164,8 @@ class OfflinePreparationStudio(QMainWindow):
             F_red = F_temp[free_dofs]
 
             # ----------------------------------------------------------------
-            # PRE-CONVERT: Do this BEFORE any timing window opens.
-            # Ensures neither USS nor BCSS pays a hidden conversion cost.
+            # PRE-CONVERT: Do this BEFORE any timing window opens so sparse
+            # matrix conversion overhead is excluded from solver benchmarks.
             # ----------------------------------------------------------------
             K_reduced_csr = self.K_reduced.tocsr() if sp.issparse(self.K_reduced) else sp.csr_matrix(self.K_reduced)
 
@@ -3081,7 +3202,6 @@ class OfflinePreparationStudio(QMainWindow):
 
             # ----------------------------------------------------------------
             # 7. ROM PROJECTED SOLVE  (averaged over same N_REPEATS)
-            # With identical rank, USS and BCSS must produce the same time.
             # ----------------------------------------------------------------
             _rom_times = []
             for _r in range(N_REPEATS):

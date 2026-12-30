@@ -3,18 +3,22 @@ message: "If you use this software, firmware, or documentation in your research 
 type: software
 title: "Real-Time Cyber-Physical Digital Twin Platform for Structural Bending Tests"
 version: 1.0.0
-date-released: 2026-12-18
+date-released: 2026-12-30
 license: MIT
 repository-code: "https://github.com/soepyaeaung13579-cyber/DT-for-Structure-Bending-Test"
+url: "https://github.com/soepyaeaung13579-cyber/DT-for-Structure-Bending-Test"
 authors:
   - family-names: "Aung"
     given-names: "Soe Pyae"
-    affiliation: "Computational Structural Engineering (CSE) Lab"
+    affiliation: "School of Integrated Innovative Technology (SIITec), King Mongkut's Institute of Technology Ladkrabang"
+  - family-names: "Thongsri"
+    given-names: "Jatuporn"
+    affiliation: "School of Integrated Innovative Technology (SIITec), King Mongkut's Institute of Technology Ladkrabang"
 keywords:
   - Digital Twin
   - Reduced-Order Modeling
-  - Dual-ROM
-  - Proper Orthogonal Decomposition
+  - Dual-Basis ROM
+  - Strain-Energy-Norm Greedy Sampling
   - Finite Element Method
   - Structural Health Monitoring
   - Cyber-Physical Systems
@@ -24,18 +28,26 @@ keywords:
 abstract: >-
   An interactive cyber-physical Digital Twin software platform for real-time
   structural bending tests. Built upon a State-Based Modular Engine combining
-  3D isoparametric hexahedral FEM (Hexa8/Hexa20), Multi-State Dual-Subspace
-  Reduced-Order Modeling (Dual-ROM), asynchronous 5-channel Arduino sensor
-  telemetry (quarter-bridge strain gauges, full-bridge load cell, and VL53L1X
-  optical time-of-flight laser sensor), autonomous boundary condition
-  classification, and sub-millisecond full-field 3D/2D/1D stress, deflection,
-  and Factor of Safety visualization.
+  3D isoparametric hexahedral FEM (Hexa8/Hexa20), Multi-State Dual-Basis
+  Reduced-Order Modeling with Exact Strain-Energy-Norm Greedy Adaptive Snapshot
+  Sampling, asynchronous 5-channel Arduino sensor telemetry (quarter-bridge
+  strain gauges, full-bridge load cell, and VL53L1X optical time-of-flight laser
+  sensor), autonomous boundary condition classification, and sub-millisecond
+  full-field 3D/2D/1D stress, deflection, and Factor of Safety visualization.
 references:
   - type: software
-    title: "Dual-Field Reduced-Order Modeling for Static Loading Agnostic Online Simulation with Zero Boundary Stress Reconstruction Error"
+    title: "Dual-ROM: Open-Source 3D Dual-Basis Reduced-Order Modeling and Strain-Energy-Norm Greedy Simulation Suite"
     authors:
-      - name: "CSE Lab"
+      - family-names: "Aung"
+        given-names: "Soe Pyae"
+      - family-names: "Thongsri"
+        given-names: "Jatuporn"
     year: 2026
+    version: "2.0.0"
+    publisher:
+      name: "Zenodo"
+    doi: "10.5281/zenodo.25780843"
+    url: "https://doi.org/10.5281/zenodo.25780843"
     repository-code: "https://github.com/soepyaeaung13579-cyber/Dual-ROM"
 preferred-citation:
   type: software
@@ -43,6 +55,10 @@ preferred-citation:
   authors:
     - family-names: "Aung"
       given-names: "Soe Pyae"
-      affiliation: "Computational Structural Engineering (CSE) Lab"
+      affiliation: "School of Integrated Innovative Technology (SIITec), King Mongkut's Institute of Technology Ladkrabang"
+    - family-names: "Thongsri"
+      given-names: "Jatuporn"
+      affiliation: "School of Integrated Innovative Technology (SIITec), King Mongkut's Institute of Technology Ladkrabang"
   year: 2026
+  version: "1.0.0"
   url: "https://github.com/soepyaeaung13579-cyber/DT-for-Structure-Bending-Test"

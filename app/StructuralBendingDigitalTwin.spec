@@ -1,15 +1,30 @@
 # -*- mode: python ; coding: utf-8 -*-
+import os
+
+# Force PyInstaller hooks (qtpy, pyvistaqt, matplotlib) to target PyQt6
+os.environ['QT_API'] = 'pyqt6'
 
 a = Analysis(
     ['../src/DigitalTwin_Structural_Bending.py'],
     pathex=[],
     binaries=[],
     datas=[('../src/CSE IMAGE.png', '.')],
-    hiddenimports=['serial.tools.list_ports'],
+    hiddenimports=[
+        'PyQt6',
+        'PyQt6.sip',
+        'PyQt6.QtCore',
+        'PyQt6.QtGui',
+        'PyQt6.QtWidgets',
+        'PyQt6.QtOpenGL',
+        'PyQt6.QtOpenGLWidgets',
+        'qtpy',
+        'pyvistaqt',
+        'serial.tools.list_ports',
+    ],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=['PyQt5', 'tkinter'],
+    excludes=['PyQt5', 'PySide2', 'PySide6', 'tkinter'],
     noarchive=False,
     optimize=0,
 )
